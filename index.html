@@ -1,1 +1,114 @@
-<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#303c28"><meta name="description" content="Invitación de XV años de Joseline"><title>Mis XV | Joseline</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1526">
+  <title>Navega360 Studio V4 · Publicación directa en la nube</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><div class="brand-symbol">✦</div><div><strong>Navega<span>360</span></strong><small>STUDIO</small></div></div>
+      <div class="project-name"><label for="tourTitle">Nombre del recorrido</label><input id="tourTitle" type="text" value="Mi recorrido virtual" maxlength="110" aria-label="Nombre del recorrido"></div>
+      <div class="top-actions">
+        <button class="btn subtle" id="btnImport" title="Importar un ZIP exportado anteriormente">↥ <span>Importar proyecto</span></button>
+        <button class="btn subtle" id="btnPreview">◉ <span>Vista previa</span></button>
+        <button class="btn primary" id="btnCloud">☁ <span>Publicar enlace</span></button><button class="btn subtle" id="btnCloudOpen">↥ <span>Cargar publicado</span></button><button class="btn subtle" id="btnExport" title="Respaldo ZIP opcional">↧ <span>ZIP</span></button>
+      </div>
+    </header>
+    <div class="workspace">
+      <aside class="panel panel-left">
+        <div class="section-title"><div><small>ORGANIZA TU TOUR</small><h2>Escenas <span id="sceneCount" class="count">0</span></h2></div></div>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Agregar fotografías"><span class="drop-icon">＋</span><strong>Subir fotografías</strong><small>Arrastra archivos aquí o haz clic</small><small class="muted">JPG, PNG, WEBP · varias a la vez</small></div>
+        <p class="scene-sort-tip">⠿ Arrastra las fotos para ordenar las escenas. En celular, mantén el dedo sobre ⠿ y muévelo.</p>
+        <div class="scene-list" id="sceneList"></div>
+        <div class="sidebar-help"><span class="help-icon">ⓘ</span><p>La primera y última imagen pueden ser <b>normales</b>; las intermedias, <b>360°</b>. Puedes cambiar el tipo de cada escena.</p></div>
+        <div class="music-card">
+          <div class="music-head"><div><small>AMBIENTE</small><h3>♫ Música de fondo</h3></div></div>
+          <div class="music-name" id="musicName">Sin archivo de audio</div>
+          <div class="music-actions"><button class="btn compact" id="btnMusic">Subir audio</button><button class="btn compact danger-text hidden" id="btnRemoveMusic" title="Quitar música">Quitar</button></div>
+          <small class="muted">MP3, WAV, OGG o M4A. Inicio automático cuando el navegador lo permita, reproducción continua en bucle y botón para activar o pausar.</small>
+        </div>
+      </aside>
+      <main class="main-area">
+        <div class="viewer-toolbar"><div class="scene-breadcrumb"><span class="dot"></span><span id="currentLabel">Sin escena seleccionada</span><span id="currentTypeBadge" class="type-badge"></span></div><div class="viewer-tools"><button class="tool-btn" id="btnNewNav" title="Agregar un punto que lleve a otra escena">⊕ <span>Escena</span></button><button class="tool-btn" id="btnNewWeb" title="Agregar un punto que abra una página web externa (Facebook, Google Maps, etc.)">↗ <span>Sitio web</span></button><button class="tool-btn" id="btnNewInfo" title="Agregar un punto de información">ⓘ <span>Información</span></button><button class="tool-btn" id="btnMoveSpot" title="Cambiar la posición de un punto seleccionado">⌖ <span>Mover punto</span></button></div></div>
+        <section class="stage-wrap"><div id="stage" class="stage"><div id="emptyState" class="empty-state"><div class="empty-globe">◉</div><h1>Tu recorrido comienza aquí</h1><p>Sube tus imágenes y conecta cada espacio mediante puntos interactivos.</p><button class="btn primary" id="btnEmptyUpload">＋ Agregar imágenes</button></div></div><div id="stageHint" class="stage-hint hidden"></div><div class="stage-caption" id="stageCaption">NAVEGA360 · EDITOR DE RECORRIDOS</div></section>
+        <div class="bottom-bar"><div class="bottom-nav"><button class="btn ghost" id="prevScene">← Anterior</button><span id="positionLabel">0 / 0</span><button class="btn ghost" id="nextScene">Siguiente →</button></div><div class="bottom-tip">Crea puntos de <b>Escena</b>, <b>Sitio web</b> o <b>Información</b> y colócalos sobre la fotografía.</div><button class="btn ghost" id="btnSaveView" title="Guardar hacia dónde apunta inicialmente una panorámica">◉ Guardar orientación</button></div>
+      </main>
+      <aside class="panel panel-right">
+        <div class="section-title"><div><small>PERSONALIZA</small><h2>Propiedades</h2></div></div>
+        <div id="noSelection" class="properties-placeholder"><div class="prop-illustration">⌘</div><strong>Selecciona una escena</strong><p>Configura su título, tipo de imagen y puntos interactivos.</p></div>
+        <div id="sceneProperties" class="hidden">
+          <div class="field"><label for="sceneTitle">Nombre de la escena</label><input id="sceneTitle" placeholder="Ej. Entrada principal" maxlength="90"></div>
+          <div class="field"><label for="sceneType">Tipo de fotografía</label><select id="sceneType"><option value="flat">Fotografía normal</option><option value="360">Panorama 360°</option></select></div>
+          <div class="field"><label>Archivo cargado</label><div id="sceneFilename" class="filename"></div></div>
+          <div class="photo-actions"><button type="button" class="btn light" id="btnReplaceScene">↻ Reemplazar</button><button type="button" class="btn danger" id="btnDeleteScene">✕ Eliminar</button></div>
+          <p class="replace-hint">Reemplazar conserva la posición, hotspots y enlaces. Eliminar requiere confirmación.</p>
+          <div class="property-divider"></div>
+          <div class="prop-title"><strong>Puntos interactivos</strong><span class="count" id="spotCount">0</span></div>
+          <div id="spotList" class="spot-list"></div>
+          <div id="hotspotEditor" class="hotspot-editor hidden"><div class="editor-head"><strong id="spotHeading">Editar hotspot</strong><button class="mini-icon" id="btnDeleteSpot" title="Eliminar punto">✕</button></div>
+            <div class="field"><label for="spotLabel">Texto visible</label><input id="spotLabel" maxlength="100" placeholder="Ej. Conoce nuestras redes sociales"></div>
+            <div class="field"><label for="spotKind">Acción al pulsar</label><select id="spotKind"><option value="link">Ir a otra escena</option><option value="web">Abrir página web</option><option value="info">Mostrar información</option></select></div>
+            <div class="field" id="destinationField"><label for="spotDestination">Llevar a la escena</label><select id="spotDestination"></select></div>
+            <div class="field hidden" id="webField"><label for="spotURL">Enlace de la página web</label><input id="spotURL" type="url" inputmode="url" placeholder="https://www.facebook.com/..."><small class="field-help">Funciona con Facebook, Google Maps y cualquier enlace HTTPS/HTTP válido.</small><label class="checkbox-label"><input id="spotNewTab" type="checkbox" checked> Abrir en una pestaña nueva (recomendado)</label></div>
+            <div class="field hidden" id="infoField"><label for="spotInfo">Descripción</label><textarea id="spotInfo" rows="4" maxlength="1000" placeholder="Información para el visitante"></textarea></div>
+            <div class="property-divider tight"></div>
+            <div class="field"><label>Imagen del hotspot (opcional)</label><div class="spot-icon-customizer"><div id="spotIconPreview" class="spot-icon-preview">↗</div><div class="spot-icon-actions"><button type="button" class="btn light compact" id="btnUploadSpotIcon">Subir imagen</button><button type="button" class="btn compact danger-text hidden" id="btnRemoveSpotIcon">Usar ícono original</button><small>PNG, JPG, WEBP, GIF o AVIF · Máximo 8 MB</small></div></div></div>
+            <div class="field"><label for="spotIconSize">Tamaño del ícono: <span id="spotIconSizeText">46 px</span></label><input type="range" min="28" max="110" step="2" id="spotIconSize" value="46"></div>
+            <div class="coords" id="spotCoords"></div>
+            <button class="btn light block" id="btnReposition">⌖ Reubicar en la imagen</button>
+          </div>
+          
+        </div>
+        <div class="right-footer"><b>Guardado local automático</b><p id="saveStatus">Preparando tu espacio de trabajo…</p><button class="link-button" id="btnHelp">¿Cómo se publica el recorrido?</button></div>
+      </aside>
+    </div>
+  </div>
+  <div id="preview" class="preview hidden" aria-hidden="true"><div class="preview-top"><div class="preview-brand">✦ Navega<span>360</span> <small>VISTA DEL VISITANTE</small></div><button class="btn subtle" id="btnClosePreview">✕ Volver al editor</button></div><div id="previewStage" class="preview-stage"></div><div class="preview-bottom"><button id="previewPrev" class="btn translucent">← Anterior</button><div><strong id="previewTitle"></strong><small id="previewPosition"></small></div><div class="preview-actions"><button id="previewMusic" class="btn translucent">♫ Música</button><button id="previewNext" class="btn translucent">Siguiente →</button></div></div></div>
+  <div id="exportModal" class="modal-backdrop hidden" aria-hidden="true"><div class="modal export-modal" role="dialog" aria-modal="true" aria-labelledby="exportHeading">
+    <button class="modal-close" id="btnCloseExport" title="Cerrar">✕</button>
+    <span class="eyebrow">NAVEGA360 · PUBLICAR EN GITHUB</span>
+    <h2 id="exportHeading">Exportar recorrido optimizado</h2>
+    <p>GitHub admite archivos de hasta <strong>25 MiB</strong> desde su sitio web. El editor puede reducir el peso de las fotografías <strong>solo en el ZIP exportado</strong>; tus originales y hotspots permanecen sin cambios.</p>
+    <label class="checkbox-label export-toggle"><input type="checkbox" id="exportOptimize" checked> Optimizar automáticamente las fotografías</label>
+    <div id="exportOptions">
+      <div class="field"><label for="exportMaxWidth">Resolución máxima de las imágenes</label><select id="exportMaxWidth"><option value="4096" selected>4096 píxeles · recomendada para web</option><option value="6144">6144 píxeles · más detalle</option><option value="8192">8192 píxeles · alta resolución (más peso)</option></select></div>
+      <div class="field"><label for="exportQuality">Calidad JPEG</label><select id="exportQuality"><option value="0.76">Ligera · archivos pequeños</option><option value="0.84" selected>Equilibrada · recomendada</option><option value="0.92">Alta · archivos más grandes</option></select></div>
+    </div>
+    <p class="export-help">Las panorámicas mantienen la proporción 2:1, la orientación y la posición de todos los hotspots. Las imágenes pequeñas pueden conservar su formato original. Las fotografías PNG muy grandes podrían convertirse a JPG, sin transparencia.</p>
+    <div id="exportResult" class="export-result hidden" role="status" aria-live="polite"></div>
+    <button class="btn primary block" id="btnConfirmExport">↓ Preparar ZIP para GitHub</button>
+    <p class="export-warning"><strong>Recuerda:</strong> descomprime el ZIP y sube los archivos y la carpeta <code>assets/</code> a GitHub. No subas el ZIP completo.</p>
+  </div></div>
+  <div id="helpModal" class="modal-backdrop hidden"><div class="modal"><button class="modal-close" id="btnCloseHelp">✕</button><span class="eyebrow">PUBLICAR EN INTERNET</span><h2>Enlace de recorrido en modo visitante</h2><p>El botón <b>☁ Publicar enlace</b> permite enviar fotografías y música a Vercel Blob y compartir un enlace que solo permite visualizar el recorrido.</p><ol><li>Guarda el código del editor en GitHub y conéctalo con Vercel.</li><li>En Vercel → <b>Storage</b> crea y conecta un almacenamiento <b>Blob público</b> al mismo proyecto.</li><li>En <b>Settings → Environment Variables</b> configura <code>NAVEGA_ADMIN_PASSWORD</code> y vuelve a desplegar el proyecto.</li><li>Desde <b>☁ Publicar enlace</b>, escribe la contraseña y pulsa <b>🔎 Comprobar conexión con Blob</b> para confirmar la configuración.</li><li>Cuando la comprobación sea correcta, pulsa <b>☁ Guardar y actualizar recorrido en línea</b> y copia el enlace del visitante.</li></ol><p class="modal-note">La edición se guarda en este navegador. Conserva tus archivos originales. La exportación ZIP sigue disponible como respaldo alternativo.</p><button class="btn primary" id="btnHelpOk">Entendido</button></div></div>
+
+    <div id="cloudModal" class="modal-backdrop hidden" aria-hidden="true"><div class="modal cloud-modal">
+    <button class="modal-close" id="cloudClose" title="Cerrar">✕</button>
+    <span class="eyebrow">PUBLICACIÓN EN LA NUBE · V4.2</span><h2>Compartir recorrido sin exportar archivos</h2>
+    <p>Las fotos, los íconos y la música se suben a <strong>Vercel Blob</strong>. GitHub solo guarda el código del editor. Los visitantes recibirán un enlace para <strong>ver, no editar</strong>.</p>
+    <div class="field"><label for="cloudPassword">Contraseña privada del editor (configurada en Vercel)</label><input id="cloudPassword" type="password" autocomplete="off" placeholder="Contraseña de publicación"></div>
+    <div class="field"><label for="cloudCode">Identificador del recorrido (se crea automáticamente)</label><input id="cloudCode" type="text" readonly></div>
+    <div id="cloudStatus" class="cloud-status" role="status" aria-live="polite">No has publicado este recorrido.</div>
+    <div class="cloud-actions"><button id="cloudCheckStorage" class="btn compact" type="button">🔎 Comprobar conexión con Blob</button></div>
+    <button id="cloudPublish" class="btn primary block">☁ Guardar y actualizar recorrido en línea</button>
+    <div id="cloudResult" class="hidden"><div class="field"><label for="cloudLink">Enlace de visualización confirmado (solo lectura)</label><input id="cloudLink" readonly></div><div class="cloud-actions"><button class="btn compact" id="cloudCopy">Copiar enlace</button><a class="btn compact" id="cloudVisit" target="_blank" rel="noopener noreferrer">Abrir como visitante</a></div></div>
+    <p class="modal-note">Las modificaciones locales no se ven en el enlace hasta pulsar <b>Guardar y actualizar</b>. La música se reproduce automáticamente cuando el navegador lo permite, y permanece en bucle; algunos dispositivos exigirán el primer toque. El enlace es público para cualquier persona que lo tenga.</p>
+  </div></div>
+  <div id="cloudLoadModal" class="modal-backdrop hidden"><div class="modal cloud-modal"><button class="modal-close" id="cloudLoadClose">✕</button><span class="eyebrow">RECUPERAR DESDE LA NUBE</span><h2>Abrir un recorrido publicado para editarlo</h2><p>Pega el enlace de visualización o el identificador del recorrido. Se restaurarán las escenas y hotspots en este navegador.</p><div class="field"><label for="cloudLoadInput">Enlace público o identificador</label><input id="cloudLoadInput" placeholder="https://mi-sitio.vercel.app/ver/..." autocomplete="off"></div><div id="cloudLoadStatus" role="status"></div><button class="btn primary block" id="cloudLoadAction">Cargar recorrido publicado</button></div></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="imageInput" accept="image/jpeg,image/png,image/webp,image/avif" multiple hidden>
+  <input type="file" id="replaceImageInput" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden>
+  <input type="file" id="musicInput" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden>
+  <input type="file" id="spotIconInput" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
+  <input type="file" id="projectInput" accept=".zip,application/zip" hidden>
+  <script src="./vendor/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.js"></script>
+  <script src="./app.js" defer></script>
+  <script src="./cloud.js" defer></script>
+</body>
+</html>
