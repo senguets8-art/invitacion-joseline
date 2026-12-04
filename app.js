@@ -1,4 +1,4 @@
-/* Navega360 Studio V4.4 · Editor con guardado local y publicación opcional en Vercel Blob. */
+/* Navega360 Studio V4.5 · Reemplazo fiable de fotografías conservando hotspots. */
 (() => {
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -11,6 +11,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 let db, data=blank(), media=new Map(), currentId=null, selectedSpotId=null, activeTool=null;
 let editorViewer=null, previewViewer=null, previewIndex=0, previewVisible=false;
 let audio=null, saveTimeout=null, toastTimeout=null, rerenderTimeout=null, syncing=false;
+let pendingSceneReplacementId=null, replacementInProgress=false;
 const getCurrent = () => data.scenes.find(s=>s.id===currentId)||null;
 const getSelectedSpot = () => getCurrent()?.hotspots.find(s=>s.id===selectedSpotId)||null;
 const asset = (id) => media.get(id);
@@ -54,22 +55,62 @@ function relocateScene(sourceId,targetId,placeAfter=false){
  renderEverything();scheduleSave();notify('Orden de fotografías actualizado. Publica de nuevo para actualizar el enlace compartido.');
  return true;
 }
-async function replaceScenePhoto(file){
- const scene=getCurrent();if(!scene||!file)return;
- if(!isImageFile(file)){notify('Selecciona una imagen JPG, PNG, WEBP, GIF o AVIF.');return;}
- const d=await getDimensions(file);
- if(!d.w||!d.h){notify('No se pudo abrir esta fotografía. Elige otro archivo.');return;}
- const panoramic=Math.abs(d.w/d.h-2)<.2;
- if(scene.type==='360'&&!panoramic&&!confirm('La imagen no parece panorámica 360° (proporción 2:1). ¿Quieres reemplazarla manteniendo el tipo 360° y los hotspots?'))return;
- const nextId=uid(),oldId=scene.assetId;
- // Guardar primero el nuevo archivo: si falla el espacio del navegador, queda la foto anterior.
- await saveAsset(nextId,file,file.name);
- scene.assetId=nextId;
- scene.originalName=file.name;
- await deleteAsset(oldId);
- renderEverything();scheduleSave();
- notify('Fotografía reemplazada; se conservaron nombre, tipo y hotspots. Vuelve a publicar para actualizar el enlace.');
+// Cambia UNICAMENTE el archivo de imagen asociado a la escena. No se crea ni se elimina
+// una escena: su ID, los hotspots y los enlaces que apuntan a ella permanecen iguales.
+function startReplaceScene(sceneId=currentId){
+ const scene=data.scenes.find(s=>s.id===sceneId);
+ if(!scene){notify('Selecciona primero una fotografía para reemplazar.');return;}
+ if(replacementInProgress){notify('Ya se está guardando otra fotografía.');return;}
+ pendingSceneReplacementId=scene.id;
+ const picker=$('replaceImageInput');
+ picker.value=''; // permitir elegir incluso el mismo nombre de archivo
+ picker.click();
 }
+async function replaceScenePhoto(file,sceneId){
+ if(replacementInProgress)return;
+ const scene=data.scenes.find(s=>s.id===sceneId);
+ if(!scene){notify('La escena ya no está disponible. Selecciona otra fotografía.');return;}
+ if(!isImageFile(file)){notify('Selecciona una imagen JPG, PNG, WEBP, GIF o AVIF.');return;}
+ replacementInProgress=true;
+ try{
+  const dims=await getDimensions(file);
+  if(!dims.w||!dims.h)throw new Error('No se pudo abrir la imagen seleccionada.');
+  const isPanoramic=Math.abs(dims.w/dims.h-2)<0.2;
+  if(scene.type==='360'&&!isPanoramic){
+   if(!confirm('La imagen nueva no tiene proporción panorámica 2:1.\n\nSi continúas, se mantendrá el tipo 360° y TODOS los hotspots en las mismas coordenadas, pero podrían verse desplazados. ¿Reemplazar de todos modos?'))return;
+  }
+  if(scene.type==='flat'&&isPanoramic&&scene.hotspots.length){
+   if(!confirm('La imagen nueva parece panorámica 360°, pero esta escena está configurada como fotografía normal.\n\nConservarás todos los hotspots; sus posiciones relativas podrían requerir ajustes. ¿Reemplazar?'))return;
+  }
+  const originalAssetId=scene.assetId;
+  const originalName=scene.originalName;
+  const replacementAssetId=uid();
+  const spotCount=(scene.hotspots||[]).length;
+  const incoming=data.scenes.filter(s=>s.id!==scene.id).reduce((n,s)=>n+(s.hotspots||[]).filter(h=>h.kind==='link'&&h.target===scene.id).length,0);
+  // Guardar el archivo ANTES de cambiar la escena: si falla por espacio, no se pierde el original.
+  await saveAsset(replacementAssetId,file,file.name);
+  scene.assetId=replacementAssetId;
+  scene.originalName=file.name;
+  try{
+   clearTimeout(saveTimeout);
+   // Persistir inmediatamente el cambio de referencia antes de quitar el archivo anterior.
+   await transact('config','readwrite',store=>store.put(clone(data),'tour'));
+   status('Foto reemplazada y guardada en este navegador.');
+  }catch(err){
+   scene.assetId=originalAssetId;
+   scene.originalName=originalName;
+   await deleteAsset(replacementAssetId);
+   throw new Error('No se pudo guardar el cambio. Tu foto anterior y sus hotspots siguen intactos. '+err.message);
+  }
+  await deleteAsset(originalAssetId);
+  currentId=scene.id;
+  activeTool=null;
+  if(selectedSpotId&&!scene.hotspots.some(h=>h.id===selectedSpotId))selectedSpotId=null;
+  renderEverything();
+  notify(`Foto reemplazada. Se conservaron ${spotCount} hotspot(s) y ${incoming} enlace(s) entrante(s). Publica de nuevo para actualizar el visor.`);
+ }finally{replacementInProgress=false;}
+}
+
 async function removeScene(sceneId=currentId){
  const scene=data.scenes.find(s=>s.id===sceneId);if(!scene)return;
  const links=data.scenes.reduce((sum,s)=>sum+(s.id!==scene.id?(s.hotspots||[]).filter(h=>h.kind==='link'&&h.target===scene.id).length:0),0);
@@ -126,6 +167,10 @@ function renderSceneList(){
   wireTouchReorder(handle,s.id);
   const thumb=el('img',{class:'scene-thumb',alt:'',draggable:'false'});thumb.src=imageURL(s.assetId);
   const box=el('div',{class:'scene-info'});box.append(el('span',{class:'scene-index'},'ESCENA '+String(i+1).padStart(2,'0')),el('strong',{},s.title),el('small',{},s.type==='360'?'◉ Vista panorámica 360°':'▧ Imagen normal'));
+  const replaceQuick=el('button',{type:'button',class:'scene-replace-quick',title:'Reemplazar únicamente esta fotografía: conserva todos sus hotspots y enlaces','aria-label':'Reemplazar foto de '+s.title+' sin perder hotspots'},'↻ Cambiar foto');
+  replaceQuick.draggable=false;
+  replaceQuick.onclick=e=>{e.stopPropagation();startReplaceScene(s.id);};
+  box.append(replaceQuick);
   const controls=el('div',{class:'reorder'});
   const up=el('button',{type:'button',title:'Mover escena hacia arriba','aria-label':'Subir'},'↑'),down=el('button',{type:'button',title:'Mover escena hacia abajo','aria-label':'Bajar'},'↓');
   up.disabled=i===0;down.disabled=i===data.scenes.length-1;
@@ -152,7 +197,7 @@ function handleSpotClick(hs,preview){if(preview){if(hs.kind==='web'){openWebHots
 function showInfo(title,body){const box=el('div',{class:'visitor-info'});box.append(el('button',{class:'info-close','aria-label':'Cerrar información'},'✕'),el('h2',{},title||'Información'),el('p',{},body||'Sin descripción adicional.'));const backdrop=el('div',{class:'visitor-overlay'});backdrop.append(box);backdrop.onclick=e=>{if(e.target===backdrop)backdrop.remove();};box.querySelector('button').onclick=()=>backdrop.remove();$('preview').append(backdrop);}
 function placePoint(event, scene, position){if(previewVisible||!activeTool||!scene||scene.id!==currentId)return;if(activeTool==='move'){const hs=getSelectedSpot();if(!hs)return;Object.assign(hs,position);notify('Punto reubicado.');}else{const kind=activeTool;const hs={id:uid(),kind,label:kind==='info'?'Más información':kind==='web'?'Abrir página web':'Ir a otra escena',body:'',target:'',url:'',newTab:true,iconAssetId:null,iconSize:46,...position};if(kind==='link'){const i=data.scenes.findIndex(s=>s.id===scene.id);hs.target=data.scenes[i+1]?.id||data.scenes.find(s=>s.id!==scene.id)?.id||'';}scene.hotspots.push(hs);selectedSpotId=hs.id;notify('Punto agregado. Configura sus propiedades a la derecha.');}activeTool=null;renderSpotList();renderSpotEditor();renderToolbar();renderSurface('editor',true);scheduleSave();}
 function renderSurface(kind,preserve=false){const preview=kind==='preview',root=preview?$('previewStage'):$('stage');const scene=preview?data.scenes[previewIndex]:getCurrent();let oldView=null;const old=preview?previewViewer:editorViewer;if(old && preserve && scene?.type==='360'){try{oldView={yaw:old.getYaw(),pitch:old.getPitch(),hfov:old.getHfov()};}catch(e){}}
- destroyViewer(kind);root.onclick=null;root.replaceChildren();if(!scene){if(!preview)root.append(emptyPanel);return;}
+ destroyViewer(kind);if(preview&&!preserve){root.classList.remove('navega-enter');void root.offsetWidth;root.classList.add('navega-enter');}root.onclick=null;root.replaceChildren();if(!scene){if(!preview)root.append(emptyPanel);return;}
  const source=imageURL(scene.assetId);if(!source){root.append(el('p',{class:'missing-asset'},'No encontramos el archivo de esta escena. Importa tu ZIP de respaldo.'));return;}
  if(scene.type==='flat'){
    const frame=el('div',{class:'flat-frame'}),img=el('img',{alt:scene.title});img.src=source;img.style.maxHeight=Math.max(root.clientHeight,300)+'px';img.style.maxWidth=Math.max(root.clientWidth,300)+'px';frame.append(img);for(const hs of scene.hotspots){if(!Number.isFinite(Number(hs.x))||!Number.isFinite(Number(hs.y)))continue;const btn=makeSpotButton(hs,!preview&&hs.id===selectedSpotId,(hot)=>handleSpotClick(hot,preview));btn.style.left=hs.x+'%';btn.style.top=hs.y+'%';frame.append(btn);}if(!preview){frame.onclick=e=>{if(!activeTool)return;const rect=img.getBoundingClientRect();const x=Math.max(0,Math.min(100,(e.clientX-rect.left)*100/rect.width));const y=Math.max(0,Math.min(100,(e.clientY-rect.top)*100/rect.height));if(Number.isFinite(x)&&Number.isFinite(y))placePoint(e,scene,{x:Math.round(x*100)/100,y:Math.round(y*100)/100});};}root.append(frame);
@@ -275,7 +320,7 @@ async function exportSite(){
    manifest.scenes.push({id:s.id,title:s.title,type:s.type,path,initialYaw:s.initialYaw||0,initialPitch:s.initialPitch||0,hotspots});
   }
   if(data.music){const file=asset(data.music.assetId);if(file){const ext=(file.name.split('.').pop()||'mp3').toLowerCase().replace(/[^a-z0-9]/g,'');const path=`assets/musica.${['mp3','m4a','ogg','wav','aac'].includes(ext)?ext:'mp3'}`;appendFile(path,file.blob);manifest.music={path,name:file.name};}}
-  for(const name of ['index.html','viewer.css','viewer.js']){const response=await fetch('./publicador/'+name);if(!response.ok)throw new Error('No se pudo cargar la plantilla '+name);zip.file(name,await response.text());}
+  for(const name of ['index.html','viewer.css','viewer.js']){const response=await fetch('./publicador/'+name);if(!response.ok)throw new Error('No se pudo cargar la plantilla '+name);{let template=await response.text();if(name==='index.html')template=template.replaceAll('/publicador/viewer.css','./viewer.css').replaceAll('/publicador/viewer.js','./viewer.js');zip.file(name,template);}}
   zip.file('tour.json',JSON.stringify(manifest,null,2));zip.file('vercel.json',JSON.stringify({version:2,cleanUrls:true},null,2));
   const info='NAVEGA360 · PUBLICACIÓN PARA GITHUB Y VERCEL\n\n'+
   '1. Descomprime este ZIP. NO subas el archivo ZIP completo a GitHub.\n'+
@@ -333,8 +378,15 @@ function setup(){
  for(const name of ['dragenter','dragover'])$('dropzone').addEventListener(name,e=>{e.preventDefault();$('dropzone').classList.add('drag-over');});for(const name of ['dragleave','drop'])$('dropzone').addEventListener(name,e=>{e.preventDefault();$('dropzone').classList.remove('drag-over');});$('dropzone').addEventListener('drop',e=>addImages(e.dataTransfer.files).catch(err=>notify('No se pudieron agregar archivos: '+err.message)));
  $('tourTitle').oninput=e=>{data.title=e.target.value;scheduleSave();};$('sceneTitle').oninput=e=>{const s=getCurrent();if(!s)return;s.title=e.target.value;renderSceneList();renderToolbar();scheduleSave();};$('sceneType').onchange=e=>{const s=getCurrent();if(!s)return;const requested=e.target.value;/* Al cambiar de tipo, las coordenadas anteriores dejan de tener sentido. */if(s.hotspots.length&&!confirm('Al cambiar el tipo de imagen se eliminarán sus puntos, porque sus coordenadas son diferentes. ¿Continuar?')){e.target.value=s.type;return;}const icons=s.hotspots.map(h=>h.iconAssetId).filter(Boolean);s.type=requested;s.hotspots=[];selectedSpotId=null;for(const id of icons)deleteAsset(id);renderEverything();scheduleSave();};
  $('btnNewNav').onclick=()=>setTool('link');$('btnNewWeb').onclick=()=>setTool('web');$('btnNewInfo').onclick=()=>setTool('info');$('btnMoveSpot').onclick=()=>setTool('move');$('btnReposition').onclick=()=>setTool('move');$('btnDeleteScene').onclick=()=>removeScene();
- $('btnReplaceScene').onclick=()=>$('replaceImageInput').click();
- $('replaceImageInput').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{await replaceScenePhoto(file);}catch(err){console.error(err);notify('No se pudo reemplazar la fotografía: '+err.message);}};
+ $('btnReplaceScene').onclick=()=>startReplaceScene();
+ $('btnReplaceToolbar').onclick=()=>startReplaceScene();
+ $('replaceImageInput').onchange=async e=>{
+  const file=e.target.files[0],sceneId=pendingSceneReplacementId;
+  e.target.value='';pendingSceneReplacementId=null;
+  if(!file||!sceneId)return;
+  try{await replaceScenePhoto(file,sceneId);}catch(err){console.error(err);notify('No se pudo reemplazar la fotografía: '+err.message);}
+ };
+ $('replaceImageInput').addEventListener('cancel',()=>{pendingSceneReplacementId=null;});
  $('btnDeleteSpot').onclick=async()=>{const s=getCurrent(),hs=getSelectedSpot();if(!s||!hs)return;const old=hs.iconAssetId;s.hotspots=s.hotspots.filter(x=>x.id!==hs.id);selectedSpotId=null;if(old)await deleteAsset(old);renderProperties();renderSurface('editor',true);renderToolbar();scheduleSave();notify('Punto eliminado.');};
  $('spotLabel').oninput=e=>{const hs=getSelectedSpot();if(!hs)return;hs.label=e.target.value;scheduleSave();clearTimeout(rerenderTimeout);rerenderTimeout=setTimeout(()=>{renderSpotList();renderSurface('editor',true);},650);};$('spotInfo').oninput=e=>{const hs=getSelectedSpot();if(!hs)return;hs.body=e.target.value;scheduleSave();};$('spotDestination').onchange=e=>{const hs=getSelectedSpot();if(!hs)return;hs.target=e.target.value;scheduleSave();};
  $('spotKind').onchange=e=>{const hs=getSelectedSpot();if(!hs)return;hs.kind=e.target.value;renderSpotList();renderSpotEditor();renderSurface('editor',true);scheduleSave();};
@@ -356,7 +408,7 @@ function setup(){
 async function loadRemoteTour(manifest,tourId){
  if(!manifest||!Array.isArray(manifest.scenes)||!manifest.scenes.length)throw new Error('El recorrido publicado está vacío.');
  if(data.scenes.length&&!confirm('Se reemplazará el proyecto local actual en este navegador. ¿Continuar?'))return false;
- const incoming=blank(),remoteAssets=[];incoming.title=String(manifest.title||'Recorrido 360°').slice(0,110);incoming.cloudId=tourId;
+ const incoming=blank(),remoteAssets=[];incoming.title=String(manifest.title||'Recorrido 360°').slice(0,110);incoming.cloudId=tourId;incoming.publishSettings={quality:manifest.quality||'fast',fadeMs:Number(manifest.fadeMs)||650};
  for(const s of manifest.scenes){
   if(!isRemoteURL(s.path))throw new Error('La escena contiene una dirección no válida.');
   const assetId=uid();remoteAssets.push({id:assetId,url:s.path,name:String(s.title||'Escena')+'.jpg'});
@@ -366,7 +418,7 @@ async function loadRemoteTour(manifest,tourId){
    if(isRemoteURL(h.iconPath)){iconAssetId=uid();remoteAssets.push({id:iconAssetId,url:h.iconPath,name:'icono.png'});}
    hs.push({id:h.id||uid(),kind:['info','web','link'].includes(h.kind)?h.kind:'info',label:String(h.label||'').slice(0,100),body:String(h.body||'').slice(0,1000),target:String(h.target||''),url:String(h.url||''),newTab:h.newTab!==false,iconAssetId,iconSize:iconSize(h),x:Number(h.x??50),y:Number(h.y??50),pitch:Number(h.pitch??0),yaw:Number(h.yaw??0)});
   }
-  incoming.scenes.push({id:s.id||uid(),title:String(s.title||'Escena'),type:s.type==='360'?'360':'flat',assetId,originalName:'Fotografía en la nube',initialYaw:Number(s.initialYaw)||0,initialPitch:Number(s.initialPitch)||0,hotspots:hs});
+  incoming.scenes.push({id:s.id||uid(),title:String(s.title||'Escena'),type:s.type==='360'?'360':'flat',assetId,originalName:'Fotografía en la nube',initialYaw:Number(s.initialYaw)||0,initialPitch:Number(s.initialPitch)||0,delivery:{assetId,quality:manifest.quality||'fast',main:s.path,preview:s.previewPath||null,thumb:s.thumbPath||null},hotspots:hs});
  }
  if(manifest.music?.path && isRemoteURL(manifest.music.path)){
   const assetId=uid();remoteAssets.push({id:assetId,url:manifest.music.path,name:String(manifest.music.name||'audio.mp3')});incoming.music={assetId,name:String(manifest.music.name||'Música')};
